@@ -1,0 +1,48 @@
+name: Java Build & Release Gate CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Locate project root and compile Java sources
+        run: |
+          if [ -d "src/main/java" ]; then
+            PROJ_DIR="."
+          elif [ -d "SC OEL/src/main/java" ]; then
+            PROJ_DIR="SC OEL"
+          else
+            echo "Could not find src/main/java"
+            exit 1
+          fi
+
+          mkdir -p build_out
+          javac -d build_out $(find "$PROJ_DIR/src/main/java" -name "*.java")
+
+          if [ -d "$PROJ_DIR/src/test/java" ]; then
+            TEST_SOURCES=$(find "$PROJ_DIR/src/test/java" -name "*.java")
+            if [ -n "$TEST_SOURCES" ]; then
+              JUNIT_JARS=$(find "$PROJ_DIR" -name "*junit*.jar" -o -name "*apiguardian*.jar" -o -name "*opentest4j*.jar" | tr '\n' ':')
+              if [ -n "$JUNIT_JARS" ]; then
+                javac -cp "build_out:${JUNIT_JARS%%:}" -d build_out $TEST_SOURCES
+                echo "Compiled main and test sources with JUnit."
+              else
+                echo "Found test sources but no JUnit JARs in repo; compiled main sources."
+              fi
+            fi
+          fi
